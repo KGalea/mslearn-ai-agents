@@ -12,6 +12,7 @@ Run this single file to explore all production integration patterns.
 """
 
 import os
+import time
 from dotenv import load_dotenv
 from azure.ai.projects import AIProjectClient
 from azure.identity import DefaultAzureCredential
@@ -121,7 +122,7 @@ class M365TeamsLab:
         print("3. **Agent Configuration**")
         print("   ```python")
         print("   # Create agent with Foundry IQ using Responses API")
-        print("   agent = openai_client.agents.create_version(")
+        print("   agent = project_client.agents.create_version(")
         print("       agent_name='knowledge-agent',")
         print("       definition={")
         print("           'kind': 'prompt',")
@@ -140,7 +141,7 @@ class M365TeamsLab:
         
         try:
             # Create a knowledge agent using Responses API
-            agent = self.openai_client.agents.create_version(
+            agent = self.project_client.agents.create_version(
                 agent_name="enterprise-knowledge-agent",
                 definition={
                     "kind": "prompt",
@@ -180,7 +181,7 @@ class M365TeamsLab:
                 response = self.openai_client.responses.create(
                     conversation=conversation.id,
                     extra_body={
-                        "agent": {
+                        "agent_reference": {
                             "type": "agent_reference",
                             "name": agent.name,
                             "version": agent.version
@@ -193,13 +194,13 @@ class M365TeamsLab:
                     for item in response.output:
                         if item.type == "message" and item.content:
                             for content_item in item.content:
-                                if content_item.type == "text":
+                                if content_item.type == "output_text":
                                     print(f"   ✅ Response: {content_item.text[:100]}...")
                 
                 print()
             
             # Cleanup
-            self.openai_client.agents.delete_version(agent_name=agent.name, version=agent.version)
+            self.project_client.agents.delete_version(agent_name=agent.name, agent_version=agent.version)
             print("✅ Demonstration complete!\n")
             
         except Exception as e:
@@ -488,7 +489,7 @@ class M365TeamsLab:
         
         try:
             # Create enterprise agent using Responses API
-            agent = self.openai_client.agents.create_version(
+            agent = self.project_client.agents.create_version(
                 agent_name="enterprise-assistant",
                 definition={
                     "kind": "prompt",
@@ -539,7 +540,7 @@ class M365TeamsLab:
                 response = self.openai_client.responses.create(
                     conversation=conversation.id,
                     extra_body={
-                        "agent": {
+                        "agent_reference": {
                             "type": "agent_reference",
                             "name": agent.name,
                             "version": agent.version
@@ -552,7 +553,7 @@ class M365TeamsLab:
                     for item in response.output:
                         if item.type == "message" and item.content:
                             for content_item in item.content:
-                                if content_item.type == "text":
+                                if content_item.type == "output_text":
                                     print(f"AGENT: {content_item.text}\n")
                 else:
                     print("⚠️  No response generated\n")
@@ -560,7 +561,7 @@ class M365TeamsLab:
                 print("-" * 70 + "\n")
             
             # Cleanup
-            self.openai_client.agents.delete_version(agent_name=agent.name, version=agent.version)
+            self.project_client.agents.delete_version(agent_name=agent.name, agent_version=agent.version)
             print("\n✅ Demo complete! Agent deleted.\n")
             
         except Exception as e:

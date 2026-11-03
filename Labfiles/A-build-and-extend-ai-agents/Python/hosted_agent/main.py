@@ -1,14 +1,18 @@
-"""Caldova assistant - hosted agent edition (starter).
+"""Caldova assistant - hosted agent edition (complete reference).
 
 Everywhere else in this lab you built *prompt agents*: you described the agent
 with a PromptAgentDefinition (model + instructions + tools) and let Foundry run
-it for you. Here you package the same assistant as a *hosted agent* - your own
-code, running in a Foundry-managed container.
+it for you. This file is the same assistant packaged as a *hosted agent* - your
+own code, running in a Foundry-managed container.
 
-The azure-ai-agentserver-responses library provides the HTTP server, health
-checks, and conversation history, so you only write the handler. Fill in the two
-blocks marked TODO, then run it with `azd ai agent run` (see A6 in the
-instructions). The complete version is in Solution/Python/hosted_agent/main.py.
+The azure-ai-agentserver-responses library turns this file into a web service
+that speaks the Responses protocol: it provides the HTTP server, health checks,
+and conversation history, so you only write the handler. Inside the handler you
+forward the user's message to a Foundry model with the Caldova system prompt.
+
+Run and deploy it with the Azure Developer CLI (see A6 in the instructions):
+    azd ai agent run          # test locally
+    azd deploy                # deploy to Foundry Agent Service
 """
 
 import asyncio
@@ -37,10 +41,12 @@ logger = logging.getLogger(__name__)
 _endpoint = os.environ["FOUNDRY_PROJECT_ENDPOINT"]
 _model = os.environ["AZURE_AI_MODEL_DEPLOYMENT_NAME"]
 
-# TODO: Create the Responses client that calls your Foundry model deployment.
-#   Build an AIProjectClient(endpoint=_endpoint, credential=DefaultAzureCredential()),
-#   then call .get_openai_client().responses on it.
-_responses_client = None
+# The Responses client that calls your Foundry model deployment.
+_responses_client = (
+    AIProjectClient(endpoint=_endpoint, credential=DefaultAzureCredential())
+    .get_openai_client()
+    .responses
+)
 
 # The hosting library. It runs the web server and manages conversation history.
 app = ResponsesAgentServerHost(
@@ -84,21 +90,18 @@ async def handler(
     history = await context.get_history()
     input_items = _build_input(user_input, history)
 
-    # TODO: Call the model with the Caldova system prompt and the input items,
-    #   then return the reply. The Responses client is synchronous, so run it off
-    #   the event loop with run_in_executor:
-    #
-    #   response = await asyncio.get_running_loop().run_in_executor(
-    #       None,
-    #       lambda: _responses_client.create(
-    #           model=_model,
-    #           instructions=_SYSTEM_PROMPT,
-    #           input=input_items,
-    #           store=False,
-    #       ),
-    #   )
-    #   return TextResponse(context, request, text=response.output_text)
-    raise NotImplementedError("Complete the handler to call the model and return a reply.")
+    # The Responses client is synchronous, so run it off the event loop.
+    response = await asyncio.get_running_loop().run_in_executor(
+        None,
+        lambda: _responses_client.create(
+            model=_model,
+            instructions=_SYSTEM_PROMPT,
+            input=input_items,
+            store=False,
+        ),
+    )
+
+    return TextResponse(context, request, text=response.output_text)
 
 
 app.run()
