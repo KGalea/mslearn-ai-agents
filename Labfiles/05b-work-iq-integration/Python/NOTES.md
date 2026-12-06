@@ -1,35 +1,36 @@
-# Notes: `workiq_lab.py`
+# Notes: lab 05b Work IQ (portal only)
 
-**Exercise:** [Instructions/Exercises/05b-work-iq-integration.md](../../../Instructions/Exercises/05b-work-iq-integration.md), *Integrate Work IQ with AI agents*
+**Exercise:** [Instructions/Exercises/05b-work-iq-integration.md](../../../Instructions/Exercises/05b-work-iq-integration.md), *Work IQ - Workplace intelligence for AI agents* (optional)
 
-**Code change on this branch:** none. The file ships complete; the exercise asks you to run it and explore its scenarios.
+**Code change on this branch:** none. Microsoft rewrote this lab on 4 Nov 2026 (upstream `4d6a326`, *Work IQ lab update*) as a **Foundry portal** exercise and deleted `workiq_lab.py`, `.env.example` and `requirements.txt`. The old script is still on the `backup/pre-rebase-2026-12-06` branch.
 
-**Approach used in this lab:** a **client-side MCP bridge.** The script launches the **Work IQ MCP server** locally over stdio (it reads *your* Microsoft 365 email, meetings, Teams and files, with your permissions), lists its tools, and registers each one with a Foundry prompt agent as a **function tool**. When the model calls one, the script forwards the call to the MCP session.
+**Approach used in this lab:** a **remote MCP tool from the Foundry tool catalog.** The **Work IQ MCP** server (`https://workiq.svc.cloud.microsoft/mcp`) is connected to the project with **OAuth delegated auth** through your own Entra app registration. You then add it to a prompt agent in the portal. Calls run server-side as the signed-in user and honor that user's Microsoft 365 permissions. Application-only auth isn't supported.
 
-**The other approach:** the built-in **Work IQ tool** in Foundry, `WorkIQPreviewTool(project_connection_id=...)` in `azure-ai-projects`. It runs server-side through a project connection: no local CLI, no stdio session, and no function-call loop in your code.
+**The other approach (the old version of this lab):** a **client-side MCP bridge.** A Python script launched the Work IQ MCP server locally over stdio, listed its tools, registered each as a `FunctionTool` on a Foundry prompt agent, and forwarded each `function_call` to `session.call_tool(...)`. The same script, rebranded for Caldova, is still in Lab B ([NOTES.md](../../B-integrate-agents-with-enterprise-knowledge-and-m365/Python/NOTES.md), B4).
 
-> 🎯 marks an item that maps to the **AI-103** skills outline ([study guide, skills measured as of April 16, 2026](https://learn.microsoft.com/credentials/certifications/resources/study-guides/ai-103)). The same script appears, rebranded for Caldova, in Lab B, and its [NOTES.md](../../B-integrate-agents-with-enterprise-knowledge-and-m365/Python/NOTES.md) (B4) covers it as well.
+> 🎯 marks an item that maps to the **AI-103** skills outline ([study guide, skills measured as of April 16, 2026](https://learn.microsoft.com/credentials/certifications/resources/study-guides/ai-103)).
 
 ---
 
-| Step | Calls | REST/protocol equivalent |
+| Step | Where | What it does |
 |---|---|---|
-| Validate | `subprocess.run(["workiq", "--version"])` | — |
-| Connect | `AIProjectClient(endpoint, DefaultAzureCredential())` → `get_openai_client()`; `StdioServerParameters(...)` for the Work IQ MCP server | Bearer token |
-| Discover tools | `ClientSession.initialize()` → `list_tools()` (each with `name`, `description`, `inputSchema`) | MCP `tools/list` (JSON-RPC over stdio) |
-| Register tools | `FunctionTool(name=tool.name, description=tool.description, parameters=tool.inputSchema)` | `{"type": "function", ...}` |
-| Create the agent | `agents.create_version(agent_name=..., definition=PromptAgentDefinition(model, instructions=<cite sources, respect privacy…>, tools=workiq_tools))` | `POST {project}/agents/{name}/versions` |
-| Run a query | `responses.create(..., extra_body={"agent_reference": ...})` → for each `function_call`: `session.call_tool(name, args)` → `FunctionCallOutput(call_id, output)` → `responses.create(...)` | `POST .../responses` ×2; MCP `tools/call` |
-| Scenarios | 1 meeting prep · 2 project status · 3 action items · 4 **Work IQ + Foundry IQ combined** (workplace signals plus the knowledge base) | — |
+| Provision the Work IQ service principal | Entra / `az ad sp create --id fdcc1f02-fc51-4226-8753-f668596af7f7` | One-time per tenant. Needed before the API appears in app permissions. |
+| App registration | Entra → App registrations | Single-tenant app with the delegated **`WorkIQAgent.Ask`** permission plus **admin consent** |
+| Client secret | App → Certificates & secrets | Used by the Foundry connection. Keep it in Key Vault; never commit it. |
+| Create the tool | Foundry → Tools → Connect a tool → Catalog → **Work IQ MCP** | OAuth fields: authorize/token/refresh URLs on `login.microsoftonline.com/{tenant}`; scopes `offline_access fdcc1f02-…/WorkIQAgent.Ask` |
+| Redirect URI | App → Authentication → Web | Paste the **OAuth redirect URL** that Foundry generates for the connection |
+| Agent | Foundry → Agents → `workplace-intelligence-agent` | Read-only instructions (cite sources, don't invent data, report tool failures) + the Work IQ MCP tool |
+| Run | Playground | **Authorize** the connection (user sign-in), then **approve** each tool call after checking its name and arguments |
 
-**Asynchronous detail:** the MCP SDK is async, while the Foundry calls here are sync, so `_get_workiq_tools` and `_call_workiq_tool` wrap each MCP operation in `asyncio.run(...)`.
+**Three separate gates:** *admin consent* approves the app's delegated permission for the tenant, *authorization* connects one user's account, and *tool-call approval* lets you review an individual MCP request before it runs.
 
 🎯 *Build agents → "Integrate agent tools, including APIs, **knowledge stores**, search…"*
-🎯 *Plan and manage → "Choose appropriate memory, tool, and **knowledge integration services** for agent solutions"* (Work IQ for workplace data vs Foundry IQ for documents; bridge vs built-in tool)
-🎯 *Responsible AI → "Govern agent behavior with… **tool-access controls**"* (Microsoft 365 data is scoped to the signed-in user, and the instructions require citations and privacy)
-🎯 *Build agents → "Build agents that integrate retrieval, **function-calling**, and conversation memory"*
+🎯 *Plan and manage → "Choose appropriate memory, tool, and **knowledge integration services** for agent solutions"* (Work IQ for workplace data vs Foundry IQ for documents; catalog MCP tool vs a client-side bridge)
+🎯 *Responsible AI → "Govern agent behavior with… **tool-access controls**"* (delegated scopes, admin consent, per-call approval, read-only instructions)
+🎯 *Plan and manage → secure connections and credentials* (OAuth client secret in a project connection, not in code)
 
 ## References
 
-- [Work IQ tool](https://learn.microsoft.com/azure/foundry/agents/how-to/tools/work-iq)
+- [Connect a Microsoft Foundry project to Work IQ](https://learn.microsoft.com/microsoft-365/copilot/extensibility/work-iq/mcp/quickstart/foundry)
+- [Enable your tenant for Work IQ](https://learn.microsoft.com/microsoft-365/copilot/extensibility/work-iq/enable-work-iq)
 - [AI-103 study guide](https://learn.microsoft.com/credentials/certifications/resources/study-guides/ai-103)
